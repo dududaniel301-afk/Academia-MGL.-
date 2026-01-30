@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Sistema de Treino por Rank</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  font-family: Arial, sans-serif;
+  background:#0f0f0f;
+  color:#eee;
+  margin:0;
+  padding:20px;
+}
+
+.hidden{display:none}
+button{
+  padding:10px 16px;
+  border:none;
+  background:#ff6a00;
+  color:#000;
+  font-weight:bold;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+input{
+  padding:8px;
+  width:100%;
+  margin-bottom:10px;
+  border-radius:6px;
+  border:none;
+}
+
+.glass{
+  background:#1b1b1b;
+  border-radius:10px;
+}
+
+.done{
+  background:#0c3;
+  color:#000;
+}
+
+.opacity-40{
+  opacity:.4;
+}
+
+#xp-float{
+  position:fixed;
+  top:20px;
+  right:20px;
+  background:#ff6a00;
+  color:#000;
+  padding:10px;
+  border-radius:6px;
+}
+
+h2,h3{margin:8px 0}
+</style>
+</head>
+
+<body>
+
+<div id="setup">
+  <h2>Iniciar Sistema</h2>
+  <input id="nome" placeholder="Seu nome">
+  <input id="flexoes" placeholder="Flexões base" type="number">
+  <input id="abd" placeholder="Abdominais base" type="number">
+  <input id="agacho" placeholder="Agachamentos base" type="number">
+  <button onclick="startSystem()">Iniciar</button>
+</div>
+
+<div id="dashboard" class="hidden">
+  <h2>Bem-vindo, <span id="display-name"></span></h2>
+  <p>Rank: <b id="display-rank"></b> | XP: <b id="display-xp"></b></p>
+
+  <div id="ranks"></div>
+
+  <button onclick="resetSystem()">Resetar tudo</button>
+</div>
+
+<div id="xp-float" class="hidden"></div>
+
+<script>
+const RANKS=["F","E","D","C","B","A"];
+const DAYS=["Segunda","Terça","Quarta","Quinta","Sexta"];
+
+const DAY_FOCUS={
+  "Segunda":"Peito & Ombro",
+  "Terça":"Pernas",
+  "Quarta":"Core",
+  "Quinta":"Explosão & Cardio",
+  "Sexta":"Desafio Final"
+};
+
+const rankScale={F:1,E:1.2,D:1.4,C:1.7,B:2,A:2.4};
+const rankPoints={F:10,E:15,D:20,C:25,B:30,A:40};
+
+let user={};
+let progress=JSON.parse(localStorage.getItem("PROGRESS"))||{};
+
+function save(){
+  localStorage.setItem("USER",JSON.stringify(user));
+  localStorage.setItem("PROGRESS",JSON.stringify(progress));
+}
+
+function startSystem(){
+  if(!nome.value) return alert("Digite o nome");
+
+  user={
+    nome:nome.value,
+    flex:+flexoes.value||10,
+    abd:+abd.value||10,
+    agacho:+agacho.value||10,
+    xp:0,
+    rank:"F"
+  };
+
+  save();
+  setup.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+  updateUI();
+}
+
+function gerarTreino(rank,day){
+  const m=rankScale[rank];
+
+  const treinos={
+    "Segunda":[
+      `Flexão tradicional 4x${10+6*m}`,
+      `Flexão diamante 3x${8+4*m}`,
+      `Pike push-up 3x${6+3*m}`,
+      `Prancha ${30+20*m}s`
+    ],
+    "Terça":[
+      `Agachamento profundo 4x${15+8*m}`,
+      `Afundo alternado 3x${10+5*m}`,
+      `Panturrilha 4x${20+10*m}`,
+      `Wall sit ${40+20*m}s`
+    ],
+    "Quarta":[
+      `Abdominal 4x${15+6*m}`,
+      `Bicicleta 3x${20+10*m}`,
+      `Elevação de pernas 3x${10+5*m}`,
+      `Prancha lateral ${30+15*m}s`
+    ],
+    "Quinta":[
+      `Burpees 4x${8+5*m}`,
+      `Mountain climber ${30+20*m}s`,
+      `Jump squat 3x${10+6*m}`,
+      `Flexão explosiva 3x${6+4*m}`
+    ],
+    "Sexta":[
+      `Máx flexões em 5 min`,
+      `Máx agachamentos em 5 min`,
+      `Máx abdominais em 5 min`,
+      `Prancha final ${45+30*m}s`
+    ]
+  };
+
+  return `
+    <b>${day} – ${DAY_FOCUS[day]}</b><br>
+    ${treinos[day].map(t=>"• "+t).join("<br>")}
+  `;
+}
+
+function isRankComplete(rank){
+  return DAYS.every(d=>progress[rank+"_"+d]);
+}
+
+function canUnlockRank(i){
+  return i===0 || isRankComplete(RANKS[i-1]);
+}
+
+function toggleDone(key,rank,val){
+  if(val && !progress[key]){
+    progress[key]=true;
+    user.xp+=rankPoints[rank];
+    showXP(rankPoints[rank]);
+  }
+  updateRank();
+  save();
+  updateUI();
+}
+
+function updateRank(){
+  for(let i=RANKS.length-1;i>=0;i--){
+    if(canUnlockRank(i)){
+      user.rank=RANKS[i];
+      break;
+    }
+  }
+}
+
+function renderRanks(){
+  ranks.innerHTML="";
+  RANKS.forEach((rank,i)=>{
+    const unlocked=canUnlockRank(i);
+    const box=document.createElement("div");
+    box.className="glass p-3 mb-4 "+(unlocked?"":"opacity-40");
+    box.innerHTML=`<h3>Rank ${rank} ${unlocked?"":"🔒"}</h3>`;
+
+    if(unlocked){
+      DAYS.forEach(day=>{
+        const key=rank+"_"+day;
+        box.innerHTML+=`
+        <div class="p-2 border mb-2">
+          ${gerarTreino(rank,day)}<br>
+          <label>
+            <input type="checkbox" ${progress[key]?"checked":""}
+            onchange="toggleDone('${key}','${rank}',this.checked)">
+            Concluir
+          </label>
+        </div>`;
+      });
+    }else{
+      box.innerHTML+=`<i>Complete o rank anterior</i>`;
+    }
+
+    ranks.appendChild(box);
+  });
+}
+
+function showXP(v){
+  xp-float.innerText="+"+v+" XP";
+  xp-float.classList.remove("hidden");
+  setTimeout(()=>xp-float.classList.add("hidden"),800);
+}
+
+function updateUI(){
+  display-name.innerText=user.nome;
+  display-xp.innerText=user.xp;
+  display-rank.innerText=user.rank;
+  renderRanks();
+}
+
+function resetSystem(){
+  if(confirm("Resetar tudo?")){
+    localStorage.clear();
+    location.reload();
+  }
+}
+
+window.onload=()=>{
+  const saved=localStorage.getItem("USER");
+  if(saved){
+    user=JSON.parse(saved);
+    setup.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    updateUI();
+  }
+};
+</script>
+
+</body>
+</html>
